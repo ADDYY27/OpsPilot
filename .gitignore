@@ -1,17 +1,21 @@
 
-# Environment and secrets
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+
+# Environment variables and secrets
 .env
 .env.*
-!.env.example
 
-# Grafana credentials and local data
-grafana-data/
+# IDE
+.vscode/
+.idea/
 
-# Operating system
+# Testing and cache
+.pytest_cache/
+.mypy_cache/
+
+# OS
 .DS_Store
 Thumbs.db
-desktop.ini
-
-# Temporary files
-*.log
-*.tmp
