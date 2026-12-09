@@ -1,9 +1,21 @@
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import FastAPI, HTTPException
 
-from backend.app.integrations.prometheus_client import query_prometheus
+from backend.app.integrations.prometheus_client import (
+    query_prometheus,
+    query_prometheus_range
+)
+
+from backend.app.ml_engine.metrics_dataset import (
+    build_metrics_dataset
+)
+
+from backend.app.ml_engine.anomaly_detector import (
+    AnomalyDetector
+)
+
 
 app = FastAPI(
     title="OpsPilot API",
@@ -58,3 +70,114 @@ def get_memory_metrics():
         }
     except RuntimeError as error:
         raise HTTPException(status_code=503, detail=str(error))
+
+
+@app.get("/ml/anomalies")
+def detect_metric_anomalies():
+
+    end_time = datetime.now(timezone.utc)
+    start_time = end_time - timedelta(minutes=30)
+
+    cpu_query = (
+        '100 - (avg by (instance) '
+        '(rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)'
+    )
+
+    memory_query = (
+        '(1 - (node_memory_MemAvailable_bytes '
+        '/ node_memory_MemTotal_bytes)) * 100'
+    )
+
+    try:
+        cpu_result = query_prometheus_range(
+            cpu_query,
+            start_time.timestamp(),
+            end_time.timestamp(),
+            "15s"
+        )
+
+        memory_result = query_prometheus_range(
+            memory_query,
+            start_time.timestamp(),
+            end_time.timestamp(),
+            "15s"
+        )
+
+        dataset = build_metrics_dataset(
+            cpu_result,
+            memory_result
+        )
+
+        if len(dataset) < 20:
+            raise HTTPException(
+                status_code=503,
+                detail="Insufficient historical metrics for anomaly detection"
+            )
+
+        features = dataset[
+            ["cpu_usage_percent", "memory_usage_percent"]
+        ]
+
+        detector = AnomalyDetector(contamination=0.05)
+        detector.train(features)
+
+        predictions = detector.predict(features)
+
+        dataset["anomaly_status"] = [
+            result["status"] for result in predictions
+        ]
+
+        dataset["anomaly_score"] = [
+            result["anomaly_score"] for result in predictions
+        ]
+
+        anomalies = dataset[
+            dataset["anomaly_status"] == "anomaly"
+        ]
+
+        latest = dataset.iloc[-1]
+
+        return {
+            "status": "success",
+            "total_samples": len(dataset),
+            "total_anomalies": len(anomalies),
+            "anomalies": [
+                {
+                    "timestamp": datetime.fromtimestamp(
+                        row.timestamp,
+                        tz=timezone.utc
+                    ).isoformat(),
+                    "cpu_usage_percent": round(
+                        float(row.cpu_usage_percent), 2
+                    ),
+                    "memory_usage_percent": round(
+                        float(row.memory_usage_percent), 2
+                    ),
+                    "anomaly_score": float(row.anomaly_score)
+                }
+                for row in anomalies.itertuples()
+            ],
+            "latest_observation": {
+                "timestamp": datetime.fromtimestamp(
+                    float(latest["timestamp"]),
+                    tz=timezone.utc
+                ).isoformat(),
+                "cpu_usage_percent": round(
+                    float(latest["cpu_usage_percent"]), 2
+                ),
+                "memory_usage_percent": round(
+                    float(latest["memory_usage_percent"]), 2
+                ),
+                "status": latest["anomaly_status"],
+                "anomaly_score": float(latest["anomaly_score"])
+            }
+        }
+
+    except HTTPException:
+        raise
+
+    except (RuntimeError, ValueError) as error:
+        raise HTTPException(
+            status_code=503,
+            detail=str(error)
+        )
