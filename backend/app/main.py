@@ -16,6 +16,10 @@ from backend.app.ml_engine.anomaly_detector import (
     AnomalyDetector
 )
 
+from backend.app.incident_engine.severity_classifier import (
+    SeverityClassifier
+)
+
 
 app = FastAPI(
     title="OpsPilot API",
@@ -118,6 +122,7 @@ def detect_metric_anomalies():
             ["cpu_usage_percent", "memory_usage_percent"]
         ]
 
+        # ML-based anomaly detection
         detector = AnomalyDetector(contamination=0.05)
         detector.train(features)
 
@@ -129,6 +134,17 @@ def detect_metric_anomalies():
 
         dataset["anomaly_score"] = [
             result["anomaly_score"] for result in predictions
+        ]
+
+        # Rule-based severity classification
+        severity_classifier = SeverityClassifier()
+
+        dataset["severity"] = [
+            severity_classifier.classify(
+                cpu_usage=row.cpu_usage_percent,
+                memory_usage=row.memory_usage_percent
+            )
+            for row in dataset.itertuples()
         ]
 
         anomalies = dataset[
@@ -153,6 +169,8 @@ def detect_metric_anomalies():
                     "memory_usage_percent": round(
                         float(row.memory_usage_percent), 2
                     ),
+                    "anomaly_status": row.anomaly_status,
+                    "severity": row.severity,
                     "anomaly_score": float(row.anomaly_score)
                 }
                 for row in anomalies.itertuples()
@@ -168,7 +186,8 @@ def detect_metric_anomalies():
                 "memory_usage_percent": round(
                     float(latest["memory_usage_percent"]), 2
                 ),
-                "status": latest["anomaly_status"],
+                "anomaly_status": latest["anomaly_status"],
+                "severity": latest["severity"],
                 "anomaly_score": float(latest["anomaly_score"])
             }
         }
