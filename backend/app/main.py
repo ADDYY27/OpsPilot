@@ -166,6 +166,7 @@ def detect_metric_anomalies():
         for row in anomalies.itertuples():
 
             incident = incident_manager.create_incident({
+                "timestamp": float(row.timestamp),
                 "cpu_usage_percent": row.cpu_usage_percent,
                 "memory_usage_percent": row.memory_usage_percent,
                 "anomaly_status": row.anomaly_status,

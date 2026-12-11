@@ -6,6 +6,7 @@ def test_new_incident_creation():
     manager = IncidentManager()
 
     observation = {
+        "timestamp": 1000.0,
         "cpu_usage_percent": 96.1,
         "memory_usage_percent": 41.23,
         "anomaly_status": "anomaly",
@@ -23,10 +24,32 @@ def test_new_incident_creation():
     print("New incident creation | PASS")
 
 
-def test_duplicate_incident_detection():
+def test_duplicate_observation_timestamp():
+    manager = IncidentManager()
+
+    observation = {
+        "timestamp": 1000.0,
+        "cpu_usage_percent": 96.1,
+        "memory_usage_percent": 41.23,
+        "anomaly_status": "anomaly",
+        "severity": "critical",
+        "anomaly_score": -0.12
+    }
+
+    first = manager.create_incident(observation)
+    second = manager.create_incident(observation)
+
+    assert first["incident_id"] == second["incident_id"]
+    assert second["occurrence_count"] == 1
+
+    print("Repeated timestamp detection | PASS")
+
+
+def test_new_timestamp_updates_existing_incident():
     manager = IncidentManager()
 
     first_observation = {
+        "timestamp": 1000.0,
         "cpu_usage_percent": 96.1,
         "memory_usage_percent": 41.23,
         "anomaly_status": "anomaly",
@@ -35,6 +58,7 @@ def test_duplicate_incident_detection():
     }
 
     second_observation = {
+        "timestamp": 1015.0,
         "cpu_usage_percent": 97.5,
         "memory_usage_percent": 42.0,
         "anomaly_status": "anomaly",
@@ -49,13 +73,14 @@ def test_duplicate_incident_detection():
     assert second["occurrence_count"] == 2
     assert second["cpu_usage_percent"] == 97.5
 
-    print("Duplicate incident detection | PASS")
+    print("New timestamp updates existing incident | PASS")
 
 
 def test_different_incident_category():
     manager = IncidentManager()
 
     cpu_observation = {
+        "timestamp": 1000.0,
         "cpu_usage_percent": 96.1,
         "memory_usage_percent": 41.23,
         "anomaly_status": "anomaly",
@@ -64,6 +89,7 @@ def test_different_incident_category():
     }
 
     memory_observation = {
+        "timestamp": 1000.0,
         "cpu_usage_percent": 40.0,
         "memory_usage_percent": 95.0,
         "anomaly_status": "anomaly",
@@ -85,6 +111,7 @@ def test_normal_observation():
     manager = IncidentManager()
 
     observation = {
+        "timestamp": 1000.0,
         "cpu_usage_percent": 45.0,
         "memory_usage_percent": 50.0,
         "anomaly_status": "normal",
@@ -100,11 +127,12 @@ def test_normal_observation():
 
 
 if __name__ == "__main__":
-    print("\nOpsPilot Deduplication Tests\n")
+    print("\nOpsPilot Timestamp Deduplication Tests\n")
 
     test_new_incident_creation()
-    test_duplicate_incident_detection()
+    test_duplicate_observation_timestamp()
+    test_new_timestamp_updates_existing_incident()
     test_different_incident_category()
     test_normal_observation()
 
-    print("\nAll deduplication tests passed!")
+    print("\nAll timestamp deduplication tests passed!")

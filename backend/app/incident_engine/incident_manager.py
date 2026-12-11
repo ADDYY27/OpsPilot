@@ -8,12 +8,13 @@ class IncidentManager:
     Convert detected infrastructure anomalies
     into structured incident records.
 
-    Maintains active incidents in memory
-    to prevent duplicate incident creation.
+    Maintains active incidents and tracks processed
+    observation timestamps to prevent duplicates.
     """
 
     def __init__(self):
         self.active_incidents = {}
+        self.seen_observations = {}
 
     def create_incident(self, observation):
 
@@ -23,7 +24,9 @@ class IncidentManager:
         cpu_usage = float(observation["cpu_usage_percent"])
         memory_usage = float(observation["memory_usage_percent"])
         severity = observation["severity"]
+        timestamp = observation.get("timestamp")
 
+        # Identify incident category
         if cpu_usage >= 90:
             fingerprint = "high_cpu"
             title = "High CPU Usage Detected"
@@ -44,7 +47,18 @@ class IncidentManager:
 
         now = datetime.now(timezone.utc).isoformat()
 
-        # Check whether an active incident already exists
+        # Initialize timestamp tracking for this fingerprint
+        if fingerprint not in self.seen_observations:
+            self.seen_observations[fingerprint] = set()
+
+        # Ignore an observation that has already been processed
+        if (
+            timestamp is not None
+            and timestamp in self.seen_observations[fingerprint]
+        ):
+            return self.active_incidents.get(fingerprint)
+
+        # Update an existing incident
         if fingerprint in self.active_incidents:
 
             incident = self.active_incidents[fingerprint]
@@ -58,6 +72,9 @@ class IncidentManager:
 
             if severity == "critical":
                 incident["severity"] = "critical"
+
+            if timestamp is not None:
+                self.seen_observations[fingerprint].add(timestamp)
 
             return incident
 
@@ -78,5 +95,8 @@ class IncidentManager:
         }
 
         self.active_incidents[fingerprint] = incident
+
+        if timestamp is not None:
+            self.seen_observations[fingerprint].add(timestamp)
 
         return incident
