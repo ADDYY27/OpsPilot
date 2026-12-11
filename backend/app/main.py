@@ -31,6 +31,10 @@ app = FastAPI(
     version="0.1.0"
 )
 
+# Shared incident manager instance
+# Maintains active incidents across API requests
+incident_manager = IncidentManager()
+
 
 @app.get("/")
 def root():
@@ -156,9 +160,8 @@ def detect_metric_anomalies():
             dataset["anomaly_status"] == "anomaly"
         ]
 
-        # Create structured incident records
-        incident_manager = IncidentManager()
-        incidents = []
+        # Create or reuse structured incident records
+        incidents_by_id = {}
 
         for row in anomalies.itertuples():
 
@@ -171,7 +174,10 @@ def detect_metric_anomalies():
             })
 
             if incident:
-                incidents.append(incident)
+                incidents_by_id[incident["incident_id"]] = incident
+
+        # Keep only unique incident records
+        incidents = list(incidents_by_id.values())
 
         latest = dataset.iloc[-1]
 
