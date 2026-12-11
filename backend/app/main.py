@@ -20,6 +20,10 @@ from backend.app.incident_engine.severity_classifier import (
     SeverityClassifier
 )
 
+from backend.app.incident_engine.incident_manager import (
+    IncidentManager
+)
+
 
 app = FastAPI(
     title="OpsPilot API",
@@ -147,16 +151,38 @@ def detect_metric_anomalies():
             for row in dataset.itertuples()
         ]
 
+        # Filter detected anomalies
         anomalies = dataset[
             dataset["anomaly_status"] == "anomaly"
         ]
+
+        # Create structured incident records
+        incident_manager = IncidentManager()
+        incidents = []
+
+        for row in anomalies.itertuples():
+
+            incident = incident_manager.create_incident({
+                "cpu_usage_percent": row.cpu_usage_percent,
+                "memory_usage_percent": row.memory_usage_percent,
+                "anomaly_status": row.anomaly_status,
+                "severity": row.severity,
+                "anomaly_score": row.anomaly_score
+            })
+
+            if incident:
+                incidents.append(incident)
 
         latest = dataset.iloc[-1]
 
         return {
             "status": "success",
             "total_samples": len(dataset),
+
             "total_anomalies": len(anomalies),
+
+            "total_incidents": len(incidents),
+
             "anomalies": [
                 {
                     "timestamp": datetime.fromtimestamp(
@@ -175,6 +201,9 @@ def detect_metric_anomalies():
                 }
                 for row in anomalies.itertuples()
             ],
+
+            "incidents": incidents,
+
             "latest_observation": {
                 "timestamp": datetime.fromtimestamp(
                     float(latest["timestamp"]),
